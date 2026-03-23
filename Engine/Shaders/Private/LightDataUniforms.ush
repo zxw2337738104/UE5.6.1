@@ -27,6 +27,15 @@ FDeferredLightData InitDeferredLightFromUniforms(uint InLightType)
 	Out.ContactShadowLengthInWS = DeferredLightUniforms.ContactShadowLength < 0.0f;
 	Out.ContactShadowCastingIntensity = DeferredLightUniforms.ContactShadowCastingIntensity;
 	Out.ContactShadowNonCastingIntensity = DeferredLightUniforms.ContactShadowNonCastingIntensity;
+	Out.ContactShadowNearThreshold = DeferredLightUniforms.ContactShadowNearThreshold;
+	Out.ContactShadowNearScale = DeferredLightUniforms.ContactShadowNearScale;
+	Out.ContactShadowAngleThreshold = DeferredLightUniforms.ContactShadowAngleThreshold;
+	Out.ContactShadowAngleStepScale = DeferredLightUniforms.ContactShadowAngleStepScale;
+	Out.ContactShadowCompareToleranceScale = DeferredLightUniforms.ContactShadowCompareToleranceScale;
+	Out.ContactShadowMaxStep = DeferredLightUniforms.ContactShadowMaxStep;
+	Out.ContactShadowBaseSteps = DeferredLightUniforms.ContactShadowBaseSteps;
+	Out.ContactShadowAdaptiveEnabled = DeferredLightUniforms.ContactShadowAdaptiveEnabled;
+	Out.ContactShadowUseBendScreenSpaceShadow = DeferredLightUniforms.ContactShadowUseBendScreenSpaceShadow;
 	Out.DistanceFadeMAD			= DeferredLightUniforms.DistanceFadeMAD;
 	Out.ShadowMapChannelMask	= DeferredLightUniforms.ShadowMapChannelMask;
 	Out.ShadowedBits			= DeferredLightUniforms.ShadowedBits;

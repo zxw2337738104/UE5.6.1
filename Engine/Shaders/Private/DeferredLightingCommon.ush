@@ -62,10 +62,10 @@ float DistanceFromCameraFade(float SceneDepth, FDeferredLightData LightData)
 // Sets bOutHitCastDynamicShadow if the hit point is marked as a dynamic shadow caster
 float ShadowRayCast(
 	float3 RayOriginTranslatedWorld, float3 RayDirection, float RayLength,
-	int NumSteps, float Dither, bool bHairNoShadowLight, out bool bOutHitCastContactShadow)
+	int NumSteps, float Dither, float CompareToleranceScale, bool bHairNoShadowLight, out bool bOutHitCastContactShadow)
 {
 	// *2 to get less moire pattern in extreme cases, larger values make object appear not grounded in reflections
-	const float CompareToleranceScale = 2.0f;
+	//const float CompareToleranceScale = 2.0f;
 
 	float2 HitUV;
 	float HitDistance = CastScreenSpaceShadowRay(RayOriginTranslatedWorld, RayDirection, RayLength, NumSteps, Dither, CompareToleranceScale, bHairNoShadowLight, HitUV);
@@ -164,7 +164,13 @@ void ApplyContactShadowWithShadowTerms(
 	inout FShadowTerms OutShadow)
 {
 #if SUPPORT_CONTACT_SHADOWS
-
+	if (LightData.ContactShadowUseBendScreenSpaceShadow > 0)
+    {
+        OutShadow.HairTransmittance = LightData.HairTransmittance;
+        OutShadow.HairTransmittance.OpaqueVisibility = OutShadow.SurfaceShadow;
+        return;
+    }
+	
 	float ContactShadowLength = 0.0f;
 	const float ContactShadowLengthScreenScale = GetScreenRayLengthMultiplierForProjectionType(SceneDepth).y;
 
@@ -192,9 +198,40 @@ void ApplyContactShadowWithShadowTerms(
 	BRANCH
 	if (ContactShadowLength > 0.0)
 	{
+		int   FinalSteps  = 8;
+		float FinalLength = ContactShadowLength;
+		
+		BRANCH
+		if (LightData.ContactShadowAdaptiveEnabled > 0){
+			float DepthFactor = 1.0;
+			if (SceneDepth < LightData.ContactShadowNearThreshold)
+			{
+				float t = SceneDepth / max(LightData.ContactShadowNearThreshold, 0.001);
+				DepthFactor = lerp(LightData.ContactShadowNearScale, 1.0, t);
+			}
+
+			float3 V = normalize(View.TranslatedWorldCameraOrigin - TranslatedWorldPosition);
+			float VdotL = abs(dot(V, L));
+			float AngleFactor = 1.0;
+			if (VdotL < LightData.ContactShadowAngleThreshold)
+			{
+				float s = 1.0 - VdotL / max(LightData.ContactShadowAngleThreshold, 0.001);
+				AngleFactor = lerp(1.0, LightData.ContactShadowAngleStepScale, s);
+			}
+	
+			FinalSteps  = min((int)(LightData.ContactShadowBaseSteps * DepthFactor * AngleFactor),
+									   LightData.ContactShadowMaxStep);
+			FinalLength = ContactShadowLength * DepthFactor;
+		}
+		float CompareToleranceScale = LightData.ContactShadowCompareToleranceScale;
+
 		bool bHitCastContactShadow = false;
 		bool bHairNoShadowLight = ShadingModelID == SHADINGMODELID_HAIR && !LightData.ShadowedBits;
-		float HitDistance = ShadowRayCast( TranslatedWorldPosition, L, ContactShadowLength, 8, Dither, bHairNoShadowLight, bHitCastContactShadow );
+		float HitDistance = ShadowRayCast( TranslatedWorldPosition, L, FinalLength, FinalSteps, Dither, CompareToleranceScale, bHairNoShadowLight, bHitCastContactShadow );
+	
+		//bool bHitCastContactShadow = false;
+		//bool bHairNoShadowLight = ShadingModelID == SHADINGMODELID_HAIR && !LightData.ShadowedBits;
+		//float HitDistance = ShadowRayCast( TranslatedWorldPosition, L, ContactShadowLength, 8, Dither, bHairNoShadowLight, bHitCastContactShadow );
 				
 		if ( HitDistance > 0.0 )
 		{

@@ -24,9 +24,17 @@ enum class ContactShadowsMethod
 };
 
 static int32 GContactShadowsMethod = 0;
-static FAutoConsoleVariableRef CVarContactShadowsMethod(
+//static FAutoConsoleVariableRef CVarContactShadowsMethod(
+//	TEXT("r.ContactShadows.Standalone.Method"),
+//	GContactShadowsMethod,
+//	TEXT("Technique to use to calculate Contact (Screen Space) Shadows:\n")
+//	TEXT("0 - Stochastic Jittering.\n")
+//	TEXT("1 - Bend Screen Space Shadows."),
+//	ECVF_Scalability | ECVF_RenderThreadSafe
+//);
+static TAutoConsoleVariable<int32> CVarContactShadowsMethod(
 	TEXT("r.ContactShadows.Standalone.Method"),
-	GContactShadowsMethod,
+	0,
 	TEXT("Technique to use to calculate Contact (Screen Space) Shadows:\n")
 	TEXT("0 - Stochastic Jittering.\n")
 	TEXT("1 - Bend Screen Space Shadows."),
@@ -165,6 +173,10 @@ class FScreenSpaceShadowsBendCS : public FGlobalShader
 
 	static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
 	{
+		OutEnvironment.CompilerFlags.Add(CFLAG_SkipOptimizations);
+		OutEnvironment.CompilerFlags.Add(CFLAG_SkipOptimizationsDXC);
+		OutEnvironment.CompilerFlags.Add(CFLAG_GenerateSymbols);
+
 		OutEnvironment.SetDefine(TEXT("THREADGROUP_SIZEX"), 64);
 		OutEnvironment.SetDefine(TEXT("THREADGROUP_SIZEY"), 1);
 		OutEnvironment.SetDefine(TEXT("FORCE_DEPTH_TEXTURE_READS"), 1);
@@ -202,6 +214,10 @@ class FScreenSpaceShadowsUpsamplePS : public FGlobalShader
 
 	static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& OutEnvironment)
 	{
+		OutEnvironment.CompilerFlags.Add(CFLAG_SkipOptimizations);
+		OutEnvironment.CompilerFlags.Add(CFLAG_SkipOptimizationsDXC);
+		OutEnvironment.CompilerFlags.Add(CFLAG_GenerateSymbols);
+
 		OutEnvironment.SetDefine(TEXT("UPSAMPLE_PASS"), 1);
 		OutEnvironment.SetDefine(TEXT("FORCE_DEPTH_TEXTURE_READS"), 1);
 	}
@@ -497,7 +513,8 @@ void RenderScreenSpaceShadows(
 
 		if (ScissorRect.Area() > 0)
 		{
-			if (GContactShadowsMethod == (uint32)ContactShadowsMethod::BendSSS)
+			//if (GContactShadowsMethod == (uint32)ContactShadowsMethod::BendSSS)
+			if (CVarContactShadowsMethod.GetValueOnRenderThread() == (int32)ContactShadowsMethod::BendSSS)
 			{
 				RenderScreenSpaceShadowsBend(
 					GraphBuilder,

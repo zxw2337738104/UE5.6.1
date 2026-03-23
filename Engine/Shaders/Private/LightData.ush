@@ -171,6 +171,15 @@ struct FDeferredLightData
 	float ContactShadowCastingIntensity;
 	/** Intensity of non-shadow-casting contact shadows */
 	float ContactShadowNonCastingIntensity;
+	float ContactShadowNearThreshold;
+	float ContactShadowNearScale;
+	float ContactShadowAngleThreshold;
+	float ContactShadowAngleStepScale;
+	float ContactShadowCompareToleranceScale;
+	int ContactShadowMaxStep;
+	int ContactShadowBaseSteps;
+	int ContactShadowAdaptiveEnabled;
+	int ContactShadowUseBendScreenSpaceShadow;
 	float2 DistanceFadeMAD;
 	half4  ShadowMapChannelMask;
 	/** Whether ContactShadowLength is in World Space or in Screen Space. */

@@ -32,16 +32,46 @@ float CastScreenSpaceShadowRay(
 
 	const float StartDepth = LookupDeviceZ(RayStart.xy * View.ScreenPositionScaleBias.xy + View.ScreenPositionScaleBias.wz);
 
-	UNROLL
+	//UNROLL
+	//for (int i = 0; i < NumSteps; i++)
+	//{
+	//	// SamplePos is in NDC space of the current view
+	//	const float3 SamplePos = RayStart + RayStep * SampleTime;
+	//	const float2 SampleUV = SamplePos.xy * View.ScreenPositionScaleBias.xy + View.ScreenPositionScaleBias.wz;
+	//	const float SampleDepth = LookupDeviceZ(SampleUV);
+
+	//	// Avoid self-intersection with the start pixel (exact comparison due to point sampling depth buffer)
+	//	// Exception is made for hair for occluding transmitted light with non-shadow casting light
+	//	if (SampleDepth != StartDepth || bHairNoShadowLight)
+	//	{
+	//		const float DepthDiff = SamplePos.z - SampleDepth;
+	//		const bool bHit = abs(DepthDiff + CompareTolerance) < CompareTolerance;
+
+	//		if (bHit)
+	//		{
+	//			HitUV = SampleUV;
+
+	//			// Off screen masking, check NDC position against NDC boundary [-1,1]
+	//			bool bValidPos = all(and(-1.0 < SamplePos.xy, SamplePos.xy < 1.0));
+
+	//			return bValidPos ? (RayLength * SampleTime) : -1.0;
+	//		}
+	//	}
+
+	//	SampleTime += Step;
+	//}
+
+	//return -1;
+
+	float HitResult = -1.0;
+
+	LOOP
 	for (int i = 0; i < NumSteps; i++)
 	{
-		// SamplePos is in NDC space of the current view
 		const float3 SamplePos = RayStart + RayStep * SampleTime;
 		const float2 SampleUV = SamplePos.xy * View.ScreenPositionScaleBias.xy + View.ScreenPositionScaleBias.wz;
 		const float SampleDepth = LookupDeviceZ(SampleUV);
 
-		// Avoid self-intersection with the start pixel (exact comparison due to point sampling depth buffer)
-		// Exception is made for hair for occluding transmitted light with non-shadow casting light
 		if (SampleDepth != StartDepth || bHairNoShadowLight)
 		{
 			const float DepthDiff = SamplePos.z - SampleDepth;
@@ -50,16 +80,14 @@ float CastScreenSpaceShadowRay(
 			if (bHit)
 			{
 				HitUV = SampleUV;
-
-				// Off screen masking, check NDC position against NDC boundary [-1,1]
 				bool bValidPos = all(and(-1.0 < SamplePos.xy, SamplePos.xy < 1.0));
-
-				return bValidPos ? (RayLength * SampleTime) : -1.0;
+				HitResult = bValidPos ? (RayLength * SampleTime) : -1.0;
+				break;
 			}
 		}
 
 		SampleTime += Step;
 	}
 
-	return -1;
+	return HitResult;
 }

@@ -184,6 +184,54 @@ static TAutoConsoleVariable<float> CVarContactShadowsOverrideNonShadowCastingInt
 	TEXT("Should generally be left disabled outside of debugging."),
 	ECVF_RenderThreadSafe);
 
+static TAutoConsoleVariable<float> CVarContactShadowNearThreshold(
+	TEXT("r.ContactShadows.Adaptive.NearThreshold"),
+	1000.0f,
+	TEXT("深度阈值（cm），低于此值时 NearScale 乘数将应用于 StepNum 和 ContactShadowLength。"),
+	ECVF_RenderThreadSafe);
+
+static TAutoConsoleVariable<float> CVarContactShadowNearScale(
+	TEXT("r.ContactShadows.Adaptive.NearScale"),
+	2.0f,
+	TEXT("深度权重的影响倍数。"),
+	ECVF_RenderThreadSafe);
+
+static TAutoConsoleVariable<float> CVarContactShadowAngleThreshold(
+	TEXT("r.ContactShadows.Adaptive.AngleThreshold"),
+	0.9f,
+	TEXT("视线与光线方向夹角的余弦阈值。当 abs(dot(V,L)) 小于此值时，应用 AngleStepScale。"),
+	ECVF_RenderThreadSafe);
+
+static TAutoConsoleVariable<float> CVarContactShadowAngleStepScale(
+	TEXT("r.ContactShadows.Adaptive.AngleStepScale"),
+	2.0f,
+	TEXT("深度权重的影响倍数。"),
+	ECVF_RenderThreadSafe);
+
+static TAutoConsoleVariable<int32> CVarContactShadowMaxStep(
+	TEXT("r.ContactShadows.Adaptive.MaxStep"),
+	32,
+	TEXT("所有自适应乘数应用后，Contact Shadow 光线步进步数的硬上限。"),
+	ECVF_RenderThreadSafe);
+
+static TAutoConsoleVariable<int32> CVarContactShadowBaseSteps(
+	TEXT("r.ContactShadows.Adaptive.BaseSteps"),
+	8,
+	TEXT("自适应乘数应用前的基础光线步进步数。替换原来硬编码的 8。"),
+	ECVF_RenderThreadSafe);
+
+static TAutoConsoleVariable<int32> CVarContactShadowAdaptive(
+	TEXT("r.ContactShadows.Adaptive"),
+	1,  // 默认开启自适应
+	TEXT("0: 原版固定8步, 1: 自适应步数"),
+	ECVF_RenderThreadSafe);
+
+static TAutoConsoleVariable<float> CVarContactShadowCompareToleranceScale(
+	TEXT("r.ContactShadows.CompareToleranceScale"),
+	2.0f,  // 默认开启自适应
+	TEXT("容差大小，默认为2.0f。"),
+	ECVF_RenderThreadSafe);
+
 static TAutoConsoleVariable<int32> CVarHairStrandsAllowOneTransmittancePass(
 	TEXT("r.HairStrands.Lighting.AllowOneTransmittancePass"),
 	1,
@@ -637,9 +685,19 @@ FDeferredLightUniformStruct GetDeferredLightParameters(const FSceneView& View, c
 
 	static auto* ContactShadowsCVar = IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("r.ContactShadows"));
 
+	static auto* ContactShadowsMethodCVar = IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("r.ContactShadows.Standalone.Method"));
+
 	Out.ContactShadowLength = 0;
 	Out.ContactShadowCastingIntensity = 1.0f;
 	Out.ContactShadowNonCastingIntensity = 0.0f;
+
+	Out.ContactShadowNearThreshold = 0.0f;
+	Out.ContactShadowNearScale = 1.0f;
+	Out.ContactShadowAngleThreshold = 1.0f;
+	Out.ContactShadowAngleStepScale = 1.0f;
+	Out.ContactShadowMaxStep = 8;
+	Out.ContactShadowBaseSteps = 8;
+	Out.ContactShadowUseBendScreenSpaceShadow = 0;
 
 	if (ContactShadowsCVar && ContactShadowsCVar->GetValueOnRenderThread() != 0 && View.Family->EngineShowFlags.ContactShadows)
 	{
@@ -654,6 +712,16 @@ FDeferredLightUniformStruct GetDeferredLightParameters(const FSceneView& View, c
 		Out.ContactShadowLength *= bContactShadowLengthInWS ? -1.0f : 1.0f;
 		Out.ContactShadowCastingIntensity = ContactShadowCastingIntensity;
 		Out.ContactShadowNonCastingIntensity = ContactShadowNonCastingIntensity;
+
+		Out.ContactShadowNearThreshold = CVarContactShadowNearThreshold.GetValueOnAnyThread();
+		Out.ContactShadowNearScale = CVarContactShadowNearScale.GetValueOnAnyThread();
+		Out.ContactShadowAngleThreshold = CVarContactShadowAngleThreshold.GetValueOnAnyThread();
+		Out.ContactShadowAngleStepScale = CVarContactShadowAngleStepScale.GetValueOnAnyThread();
+		Out.ContactShadowMaxStep = CVarContactShadowMaxStep.GetValueOnAnyThread();
+		Out.ContactShadowBaseSteps = CVarContactShadowBaseSteps.GetValueOnAnyThread();
+		Out.ContactShadowAdaptiveEnabled = CVarContactShadowAdaptive.GetValueOnAnyThread();
+		Out.ContactShadowCompareToleranceScale = CVarContactShadowCompareToleranceScale.GetValueOnAnyThread();
+		Out.ContactShadowUseBendScreenSpaceShadow = (ContactShadowsMethodCVar && ContactShadowsMethodCVar->GetValueOnRenderThread() == 1) ? 1 : 0;
 	}
 
 	// When rendering reflection captures, the direct lighting of the light is actually the indirect specular from the main view
@@ -1051,6 +1119,9 @@ class FDeferredLightPS : public FGlobalShader
 		FPermutationDomain PermutationVector(Parameters.PermutationId);
 
 		FGlobalShader::ModifyCompilationEnvironment(Parameters, OutEnvironment);
+		OutEnvironment.CompilerFlags.Add(CFLAG_SkipOptimizations); // required for accurate stencil operations
+		OutEnvironment.CompilerFlags.Add(CFLAG_SkipOptimizationsDXC);
+		OutEnvironment.CompilerFlags.Add(CFLAG_GenerateSymbols);
 		if (PermutationVector.Get< FVirtualShadowMapMask >() != 0)
 		{
 			FVirtualShadowMapArray::SetShaderDefines(OutEnvironment);
